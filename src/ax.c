@@ -33,23 +33,15 @@ static inline bool ax_get_text(struct ax* ax) {
   AXError error = AXUIElementCopyAttributeValue(ax->selected_element,
                                                 kAXValueAttribute,
                                                 &text_ref            );
-  if(error == kAXErrorSuccess) {
-    char* raw = cfstring_get_cstring(text_ref);
-    if (!raw) {
-      CFRelease(text_ref);
-      return false;
-    } 
+  if (error != kAXErrorSuccess || !text_ref) return false;
 
-    if (!ax->buffer.raw || !(strcmp(ax->buffer.raw, raw) == 0)) {
-      if (ax->buffer.raw) free(ax->buffer.raw);
-      ax->buffer.raw = raw;
-      buffer_revsync_text(&ax->buffer);
-    }
-    else free(raw);
-  }
+  char* raw = cfstring_get_cstring(text_ref);
+  CFRelease(text_ref);
+  if (!raw) return false;
 
-  if (text_ref) CFRelease(text_ref);
-  return error == kAXErrorSuccess;
+  bool success = buffer_revsync_text(&ax->buffer, raw);
+  free(raw);
+  return success;
 }
 
 static inline bool ax_get_cursor(struct ax* ax) {
@@ -225,7 +217,7 @@ CGEventRef ax_process_event(struct ax* ax, CGEventRef event) {
     
     bool was_insert = ax->buffer.cursor.mode & INSERT
                       || !ax->buffer.cursor.mode;
-    buffer_input(&ax->buffer, character, count);
+    if (!buffer_input(&ax->buffer, character, count)) return event;
 
     // Insert mode is passed and only synced later
     if (was_insert && ax->buffer.cursor.mode & INSERT) return event;

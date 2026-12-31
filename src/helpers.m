@@ -1,4 +1,5 @@
 #include "helpers.h"
+#include <limits.h>
 
 #pragma clang diagnostic push
 #pragma clang diagnostic ignored "-Wdeprecated-declarations"
@@ -21,11 +22,23 @@ bool vfork_exec(char *command, struct env_vars* env_vars) {
 #pragma clang diagnostic pop
 
 char* cfstring_get_cstring(CFStringRef text_ref) {
+  if (CFGetTypeID(text_ref) != CFStringGetTypeID()) return NULL;
   CFIndex length = CFStringGetLength(text_ref);
-  uint32_t size = CFStringGetMaximumSizeForEncoding(length,
-                                                    kCFStringEncodingUTF8);
-  char* buf = malloc(sizeof(char)*(size + 1)); 
-  CFStringGetCString(text_ref, buf, size + 1, kCFStringEncodingUTF8);
+  CFIndex size = CFStringGetMaximumSizeForEncoding(length, kCFStringEncodingUTF8);
+  if (size < 0 || size >= INT_MAX) return NULL;
+  char* buf = malloc(size + 1);
+  if (!buf) return NULL;
+
+  CFIndex used = 0;
+  CFIndex converted = CFStringGetBytes(text_ref, CFRangeMake(0, length),
+                                       kCFStringEncodingUTF8, 0, false,
+                                       (UInt8*)buf, size, &used);
+  // Skip fields that libvim's C strings cannot represent in full.
+  if (converted != length || memchr(buf, '\0', used)) {
+    free(buf);
+    return NULL;
+  }
+  buf[used] = '\0';
   return buf;
 }
 

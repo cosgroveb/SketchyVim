@@ -5,7 +5,6 @@
 #include "line.h"
 #include "env_vars.h"
 
-#define BUFFER_CLEAR "%d"
 #define NORMAL_MODE  "<esc>"
 #define INSERT_MODE  "i"
 
@@ -37,9 +36,10 @@ struct buffer {
 };
 
 void buffer_begin(struct buffer* buffer);
-void buffer_input(struct buffer* buffer, UniChar key, UniCharCount count);
+bool buffer_input(struct buffer* buffer, UniChar key, UniCharCount count);
 void buffer_clear(struct buffer* buffer);
-void buffer_revsync_text(struct buffer* buffer);
+// Splits the caller's writable field text in place.
+bool buffer_revsync_text(struct buffer* buffer, char* text);
 void buffer_revsync_cursor(struct buffer* buffer);
 void buffer_call_script(struct buffer* buffer, bool supported);
 

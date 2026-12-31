@@ -2,41 +2,33 @@
 #include <stdio.h>
 #include <string.h>
 
-static inline uint32_t unicode_character_count(char* text) {
-  char* read = text;
-  uint32_t counter = 0;
-  while (*read) { counter += ((*read++ & 0xC0) != 0x80); }
-  return counter;
+// Accessibility uses UTF-16 offsets. Vim uses UTF-8 byte offsets.
+static inline uint32_t utf16_units(unsigned char byte) {
+  if ((byte & 0xC0) == 0x80) return 0;
+  return byte >= 0xF0 ? 2 : 1;
 }
 
-static inline uint32_t char_count_for_unicode_char_count(char* text, uint32_t uni_count) {
-  char* read = text;
-  uint32_t uni_counter = 0;
-  uint32_t byte_counter = 0;
-  while (*read) {
-    uni_counter += ((*read++ & 0xC0) != 0x80);
-    byte_counter++;
-    if (uni_counter >= uni_count) break;
-  }
-
-  return byte_counter;
+static inline uint32_t utf16_length(const char* text, uint32_t bytes) {
+  uint32_t length = 0;
+  for (uint32_t i = 0; i < bytes; i++) length += utf16_units(text[i]);
+  return length;
 }
 
 struct line* line_create() {
-  struct line* line = malloc(sizeof(struct line));
-  memset(line, 0, sizeof(struct line));
-  return line;
+  return calloc(1, sizeof(struct line));
 }
 
-void line_set_text(struct line* line, char* text) {
-  if (!text) return;
+bool line_set_text(struct line* line, char* text) {
+  if (!text) return false;
 
-  line->length = unicode_character_count(text);
-
-  uint32_t len = strlen(text);
-  line->raw = realloc(line->raw, sizeof(char) * (len + 1));
-  memcpy(line->raw, text, sizeof(char) * (len + 1));
+  size_t len = strlen(text);
+  char* raw = realloc(line->raw, len + 1);
+  if (!raw) return false;
+  line->raw = raw;
+  line->length = utf16_length(text, len);
+  memcpy(line->raw, text, len + 1);
   line->raw_length = len;
+  return true;
 }
 
 void line_clear(struct line* line) {
@@ -54,20 +46,17 @@ void line_destroy(struct line* line) {
 
 uint32_t line_get_position_from_raw_position(struct line* line,
                                              uint32_t raw_pos) {
-  if (line->raw_length >= raw_pos) {
-    char raw[raw_pos + 1];
-
-    memcpy(raw, line->raw, sizeof(char) * raw_pos);
-    raw[raw_pos] = '\0';
-
-    return unicode_character_count(raw);
-  }
+  if (line->raw_length >= raw_pos)
+    return utf16_length(line->raw, raw_pos);
   return 0;
 }
 
 uint32_t line_get_raw_position_from_position(struct line* line, uint32_t pos) {
-  return (line->length >= pos)
-         ? char_count_for_unicode_char_count(line->raw, pos)
-         : 0;
+  for (uint32_t i = 0; i < line->raw_length; i++) {
+    uint32_t units = utf16_units(line->raw[i]);
+    if (pos < units) return i;
+    pos -= units;
+  }
+  return line->raw_length;
 }
 
